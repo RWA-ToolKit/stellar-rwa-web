@@ -1,22 +1,31 @@
 import {
   connect as freighterConnect,
   getConnectedAddress as freighterGetConnectedAddress,
-  getNetwork as freighterGetNetwork,
+  getWalletNetwork as freighterGetWalletNetwork,
+  isFreighterInstalled,
   signTx as freighterSignTx,
-  watch as freighterWatch,
+  watchWallet as freighterWatchWallet,
 } from "../freighter";
+import type { Network } from "@/types";
 
 export type WalletId = "freighter" | "xbull" | "albedo";
+
+export const DEFAULT_WALLET_ID: WalletId = "freighter";
 
 export interface WalletAdapter {
   id: WalletId;
   name: string;
-  isInstalled: () => boolean;
+  isInstalled: () => Promise<boolean>;
   connect: () => Promise<string>;
   getConnectedAddress: () => Promise<string | null>;
-  getNetwork: () => Promise<string | null>;
-  signTx: (xdr: string, opts?: { network?: string }) => Promise<string>;
-  watch: (cb: (address: string | null) => void) => () => void;
+  getWalletNetwork: () => Promise<Network | null>;
+  signTx: (xdr: string, networkPassphrase: string, address: string) => Promise<string>;
+  watchWallet: (cb: (info: { address: string; network: string }) => void) => () => void;
+}
+
+function normalizeNetworkLabel(label: string | null | undefined): Network | null {
+  if (!label) return null;
+  return label.toUpperCase() === "PUBLIC" ? "mainnet" : "testnet";
 }
 
 /* -------------------------------------------------------------------------- */
@@ -26,17 +35,12 @@ export interface WalletAdapter {
 export const freighterAdapter: WalletAdapter = {
   id: "freighter",
   name: "Freighter",
-  isInstalled: () => {
-    if (typeof window === "undefined") return false;
-    const w = window as unknown as { freighter?: unknown };
-    return Boolean(w.freighter);
-  },
+  isInstalled: () => isFreighterInstalled(),
   connect: () => freighterConnect(),
   getConnectedAddress: () => freighterGetConnectedAddress(),
-  getNetwork: () => freighterGetNetwork(),
-  signTx: (xdr: string, opts?: { network?: string }) =>
-    freighterSignTx(xdr, opts),
-  watch: (cb: (address: string | null) => void) => freighterWatch(cb),
+  getWalletNetwork: () => freighterGetWalletNetwork(),
+  signTx: (xdr, networkPassphrase, address) => freighterSignTx(xdr, networkPassphrase, address),
+  watchWallet: (cb) => freighterWatchWallet(cb),
 };
 
 /* -------------------------------------------------------------------------- */
@@ -48,7 +52,6 @@ interface XBullSDK {
   getPublicKey: () => Promise<{ publicKey: string }>;
   getNetwork: () => Promise<{ network: string }>;
   sign: (params: { xdr: string; network?: string }) => Promise<{ signedXDR: string }>;
-  watch?: (cb: (state: { publicKey?: string | null }) => void) => () => void;
 }
 
 function getXBullSDK(): XBullSDK | null {
@@ -60,7 +63,7 @@ function getXBullSDK(): XBullSDK | null {
 export const xbullAdapter: WalletAdapter = {
   id: "xbull",
   name: "xBull",
-  isInstalled: () => getXBullSDK() !== null,
+  isInstalled: async () => getXBullSDK() !== null,
   connect: async () => {
     const sdk = getXBullSDK();
     if (!sdk) throw new Error("xBull wallet is not installed");
@@ -77,29 +80,24 @@ export const xbullAdapter: WalletAdapter = {
       return null;
     }
   },
-  getNetwork: async () => {
+  getWalletNetwork: async () => {
     const sdk = getXBullSDK();
     if (!sdk) return null;
     try {
       const { network } = await sdk.getNetwork();
-      return network ?? null;
+      return normalizeNetworkLabel(network);
     } catch {
       return null;
     }
   },
-  signTx: async (xdr: string, opts?: { network?: string }) => {
+  signTx: async (xdr, networkPassphrase) => {
     const sdk = getXBullSDK();
     if (!sdk) throw new Error("xBull wallet is not installed");
-    const { signedXDR } = await sdk.sign({ xdr, network: opts?.network });
+    const { signedXDR } = await sdk.sign({ xdr, network: networkPassphrase });
     return signedXDR;
   },
-  watch: (cb: (address: string | null) => void) => {
-    const sdk = getXBullSDK();
-    if (!sdk || typeof sdk.watch !== "function") {
-      return () => {};
-    }
-    return sdk.watch((state) => cb(state.publicKey ?? null));
-  },
+  // xBull has no push-based change event in this integration; nothing to watch.
+  watchWallet: () => () => {},
 };
 
 /* -------------------------------------------------------------------------- */
@@ -130,7 +128,7 @@ const ALBEDO_NETWORK_MAP: Record<string, string> = {
 export const albedoAdapter: WalletAdapter = {
   id: "albedo",
   name: "Albedo",
-  isInstalled: () => getAlbedo() !== null,
+  isInstalled: async () => getAlbedo() !== null,
   connect: async () => {
     const albedo = getAlbedo();
     if (!albedo) throw new Error("Albedo wallet is not available");
@@ -147,44 +145,35 @@ export const albedoAdapter: WalletAdapter = {
       return null;
     }
   },
-  getNetwork: async () => {
-    // Albedo does not expose a network getter; default to the app's network.
-    return null;
-  },
-  signTx: async (xdr: string, opts?: { network?: string }) => {
+  // Albedo does not expose a network getter; the app's own network is used.
+  getWalletNetwork: async () => null,
+  signTx: async (xdr, networkPassphrase) => {
     const albedo = getAlbedo();
     if (!albedo) throw new Error("Albedo wallet is not available");
-    const network = opts?.network
-      ? ALBEDO_NETWORK_MAP[opts.network] ?? opts.network.toLowerCase()
-      : undefined;
-    const { signed_envelope_xdr } = await albedo.signTransaction({
-      xdr,
-      network,
-    });
+    const network = ALBEDO_NETWORK_MAP[networkPassphrase.toUpperCase()] ?? networkPassphrase.toLowerCase();
+    const { signed_envelope_xdr } = await albedo.signTransaction({ xdr, network });
     return signed_envelope_xdr;
   },
-  watch: () => {
-    // Albedo is a popup-based signer without a persistent connection to watch.
-    return () => {};
-  },
+  // Albedo is a popup-based signer without a persistent connection to watch.
+  watchWallet: () => () => {},
 };
 
 /* -------------------------------------------------------------------------- */
 /*                                   Registry                                 */
 /* -------------------------------------------------------------------------- */
 
-export const walletAdapters: WalletAdapter[] = [
-  freighterAdapter,
-  xbullAdapter,
-  albedoAdapter,
-];
+export const walletAdapters: WalletAdapter[] = [freighterAdapter, xbullAdapter, albedoAdapter];
 
-export function getWalletAdapter(id: WalletId): WalletAdapter | undefined {
-  return walletAdapters.find((adapter) => adapter.id === id);
+export function isWalletId(value: string | null | undefined): value is WalletId {
+  return walletAdapters.some((adapter) => adapter.id === value);
 }
 
-export function getAvailableWalletAdapters(): WalletAdapter[] {
-  return walletAdapters.filter((adapter) => adapter.isInstalled());
+export function getWalletAdapter(id: WalletId): WalletAdapter {
+  return walletAdapters.find((adapter) => adapter.id === id) ?? freighterAdapter;
+}
+
+export function listWalletAdapters(): WalletAdapter[] {
+  return walletAdapters;
 }
 
 export default walletAdapters;
