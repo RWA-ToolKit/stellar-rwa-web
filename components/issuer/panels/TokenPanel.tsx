@@ -492,6 +492,73 @@ function PauseCard({
       paused
         ? assetToken.unpause(ctx, tokenContract)
         : assetToken.pause(ctx, tokenContract),
-    )
+    );
+    if (res) onToggled?.();
+  }
 
-/* … truncated 2740 chars — edit only what you need near the top … */
+  return (
+    <>
+      <ConfirmDialog
+        open={confirmOpen}
+        title={paused ? "Unpause transfers?" : "Pause all transfers?"}
+        description={
+          paused
+            ? "This will re-enable all token transfers. Existing holders will be able to send or receive this asset again. Are you sure?"
+            : "This will immediately stop all token transfers. Existing holders won't be able to send or receive this asset until you unpause it. Are you sure you want to continue?"
+        }
+        confirmLabel={paused ? "Yes, unpause transfers" : "Yes, pause transfers"}
+        onConfirm={doToggle}
+        onCancel={() => setConfirmOpen(false)}
+      />
+
+      <ActionCard
+        title={paused ? "Unpause transfers" : "Pause transfers"}
+        description={
+          paused
+            ? "All transfers are currently blocked. Unpause to allow compliant holders to transfer the asset again."
+            : "Temporarily stop all transfers of this token. Useful during compliance reviews or emergency situations."
+        }
+        accent={paused ? "bg-brand-500/10 text-brand-400" : "bg-amber-500/10 text-amber-400"}
+        icon={
+          paused ? (
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <polygon points="5 3 19 12 5 21 5 3" strokeLinejoin="round" />
+            </svg>
+          ) : (
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <rect x="6" y="4" width="4" height="16" rx="1" />
+              <rect x="14" y="4" width="4" height="16" rx="1" />
+            </svg>
+          )
+        }
+      >
+        {paused && (
+          <p className="mb-3 rounded-xl border border-amber-500/20 bg-amber-500/5 px-3 py-2.5 text-xs text-amber-200/90">
+            Transfers are currently paused. Holders cannot send or receive this token.
+          </p>
+        )}
+        {tx.phase === "idle" ? (
+          <button
+            onClick={requestToggle}
+            disabled={tx.pending || !isAdmin}
+            className={paused ? "btn-primary" : "btn-secondary"}
+            title={!isAdmin ? "Only the asset admin can control pausing" : ""}
+          >
+            {paused ? "Unpause transfers" : "Pause transfers"}
+          </button>
+        ) : (
+          <TxProgress
+            phase={tx.phase}
+            hash={tx.hash}
+            error={tx.error}
+            errorType={tx.errorType}
+            onDismiss={tx.reset}
+            onRetry={tx.retry}
+            retryable={tx.retryable}
+            successMessage={paused ? "Token unpaused." : "Token paused."}
+          />
+        )}
+      </ActionCard>
+    </>
+  );
+}
