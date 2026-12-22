@@ -68,6 +68,30 @@ and RPC response overrides. If a new feature calls another RPC method, extend
 the shared mock with the smallest response needed by the test instead of
 allowing a request to reach a live service.
 
+### Writing a new e2e fixture
+
+Shared fixtures live in `e2e/fixtures.ts`. To support a new e2e scenario (such as
+a new wallet state or Soroban RPC method):
+
+1. Add an optional field to the `MockRpcOptions` (or `MockWalletOptions`)
+   interface with a sensible default so existing specs stay unchanged.
+2. In `mockRpc(page, options)` (or `mockFreighterWallet(page, options)`), handle
+   the new option inside `page.route()` / `addInitScript()`:
+
+   ```ts
+   // Example: extending mockRpc with a custom option
+   if (method === "getLatestLedger") {
+     return route.fulfill({
+       status: 200,
+       contentType: "application/json",
+       body: JSON.stringify({ jsonrpc: "2.0", id, result: { sequence: options.ledgerSequence ?? 12345 } }),
+     });
+   }
+   ```
+
+3. Use checksum-valid StrKey addresses (`WALLET_ADDRESS`, `RECIPIENT_ADDRESS`)
+   if the UI validates addresses before calling the SDK.
+
 ## Useful configuration references
 
 - `jest.config.js` and `jest.setup.ts`: Jest environment, transforms, and setup.
