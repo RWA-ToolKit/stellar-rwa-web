@@ -21,34 +21,34 @@
     "check:env": "node scripts/check-env-example.mjs"
   },
   "dependencies": {
-    "@stellar/freighter-api": "^6.0.2",
-    "@stellar/stellar-sdk": "^17.5.0",
+    "@stellar/freighter-api": "^6.0.1",
+    "@stellar/stellar-sdk": "^17.4.0",
     "date-fns": "^4.1.0",
-    "next": "^16.4.6",
+    "next": "^16.5.3",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
-    "@next/bundle-analyzer": "^16.5.3",
-    "@playwright/test": "^1.66.1",
+    "@next/bundle-analyzer": "^16.4.6",
+    "@playwright/test": "^1.65.1",
     "@size-limit/file": "^14.3.0",
     "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.3.3",
-    "@testing-library/user-event": "^14.6.15",
+    "@testing-library/user-event": "^14.6.13",
     "@types/jest": "^30.0.0",
-    "@types/node": "^26.6.12",
+    "@types/node": "^26.6.11",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
-    "autoprefixer": "^10.7.1",
-    "eslint": "^10.17.0",
+    "autoprefixer": "^10.7.0",
+    "eslint": "^10.15.0",
     "eslint-config-next": "^16.5.3",
     "identity-obj-proxy": "^3.0.0",
     "jest": "^30.5.2",
     "jest-environment-jsdom": "^30.5.2",
-    "postcss": "^8.5.35",
+    "postcss": "^8.5.33",
     "size-limit": "^14.2.0",
     "tailwindcss": "^4.3.5",
     "ts-jest": "^29.4.15",
-    "typescript": "~7.1.2"
+    "typescript": "~6.0.3"
   }
 }
